@@ -346,3 +346,17 @@ test("web: pitch endpoint applies lens + access and reports gating status", asyn
   assert.match(String(p2.access_note), /invalid or expired/);
   delete process.env.FE_ACCESS_SECRET;
 });
+
+test("pitch: price questions answer with the stated price, not component licence fees", async () => {
+  const { handleAsk } = await import("../src/web.js");
+  const pack = { run: sampleRun(), founder: { assumptions: ["Price is $49 per founder per month"] } };
+  for (const question of ["What does it cost?", "How much do you charge?", "What is your pricing?"]) {
+    const a = await handleAsk({ pack, question });
+    assert.match(a.answer, /\$49/, question);
+    assert.doesNotMatch(a.answer, /no licence fees/, question);
+  }
+  const lic = await handleAsk({ pack, question: "What do the open-source licences cost?" });
+  assert.match(lic.answer, /licen/i);
+  const none = await handleAsk({ pack: { run: sampleRun(), founder: { assumptions: ["Hiring two engineers"] } }, question: "What does it cost?" });
+  assert.equal(none.escalate, true);
+});
