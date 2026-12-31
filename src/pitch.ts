@@ -231,7 +231,7 @@ export function buildScript(pack: PitchPack, opts: { lens?: InvestorLens; access
 // ---------- Q&A ----------
 
 const ROUTES: [Persona, RegExp][] = [
-  ["cfo", /\b(revenue|price|pricing|cost|costs|margin|raise|raising|valuation|burn|runway|cac|ltv|arr|mrr|profit|money|budget|financ\w*|invest\w*|funding|unit economics|market size|tam|sam|som|\$)/i],
+  ["cfo", /\b(revenue|price|pricing|cost|costs|charg\w*|fees?|subscription|margin|raise|raising|valuation|burn|runway|cac|ltv|arr|mrr|profit|money|budget|financ\w*|invest\w*|funding|unit economics|market size|tam|sam|som|\$)/i],
   ["cto", /\b(architect\w*|stack|licen[cs]e\w*|security|secure|scal\w*|test\w*|code|open[- ]source|dependenc\w*|api|latency|data|component\w*|provenance|commit|build|tech\w*|infra\w*|offline|integrat\w*)/i],
 ];
 
@@ -248,11 +248,18 @@ export function stem(t: string): string {
   if (w.length > 4) w = w.replace(/e$/, "");
   return w;
 }
+/** Words an investor uses interchangeably when asking what the product costs to buy. */
+const PRICE_WORDS = new Set(["cost", "price", "pricing", "charge", "fee", "subscription"].map(stem));
+const LICENCE_QUESTION = /licen[cs]e|open[- ]source|component|royalt/i;
 const toks = (s: string) => (s.toLowerCase().match(/[a-z0-9][a-z0-9.\-]*/g) ?? []).filter((t) => !STOP.has(t) && t.length > 1).map(stem);
 
 export function retrieve(facts: Fact[], q: string, persona: Persona, k = 3): { fact: Fact; score: number }[] {
   const qt = new Set(toks(q));
-  return facts
+  const asksPrice = [...qt].some((t) => PRICE_WORDS.has(t));
+  if (asksPrice) for (const t of PRICE_WORDS) qt.add(t);
+  // "What does it cost?" is about the product's price. Component licence fees only answer it when asked about licences.
+  const pool = asksPrice && !LICENCE_QUESTION.test(q) ? facts.filter((f) => f.kind !== "licence_cost") : facts;
+  return pool
     .map((fact) => {
       const ft = toks(fact.text + " " + fact.kind);
       let score = 0;
